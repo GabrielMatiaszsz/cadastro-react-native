@@ -1,98 +1,181 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import React, { useState } from "react";
+import {
+  Alert,
+  ActivityIndicator,
+  Button,
+  FlatList,
+  SafeAreaView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+  KeyboardAvoidingView,
+  TouchableWithoutFeedback,
+  Keyboard,
+  Platform,
+} from "react-native";
+import { router } from "expo-router";
+import { useItems, useThemeStore } from "../context";
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+export default function Home() {
+  const { items, addItem, removeItem, toggleFavorite } = useItems();
+  const { theme } = useThemeStore();
 
-export default function HomeScreen() {
+  const [title, setTitle] = useState("");
+  const [desc, setDesc] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const onSubmit = async () => {
+    try {
+      setSubmitting(true);
+      if (!title.trim()) return Alert.alert("Validação", "Título é obrigatório.");
+      await new Promise((r) => setTimeout(r, 250));
+      addItem(title, desc);
+      setTitle("");
+      setDesc("");
+    } catch (e: any) {
+      Alert.alert("Erro", e?.message ?? "Falha ao adicionar");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const confirmDelete = (id: string) =>
+    Alert.alert("Excluir", "Remover item?", [
+      { text: "Cancelar", style: "cancel" },
+      { text: "Remover", style: "destructive", onPress: () => removeItem(id) },
+    ]);
+
+  const Header = (
+    <View style={[s.card, theme === "dark" && { backgroundColor: "#1f1f1f", borderColor: "#333" }]}>
+      <Text style={s.title}>Novo item</Text>
+      <TextInput
+        style={s.input}
+        placeholder="Título (obrigatório)"
+        value={title}
+        onChangeText={setTitle}
+        accessibilityLabel="Campo de título"
+        returnKeyType="next"
+      />
+      <TextInput
+        style={[s.input, { height: 80 }]}
+        placeholder="Descrição (opcional)"
+        value={desc}
+        onChangeText={setDesc}
+        multiline
+        accessibilityLabel="Campo de descrição"
+      />
+      {submitting ? <ActivityIndicator /> : <Button title="Adicionar" onPress={onSubmit} />}
+      <Button title="Sobre / Config." onPress={() => router.push("/settings")} />
+      <Text style={{ fontWeight: "600", marginVertical: 8 }}>Itens ({items.length})</Text>
+    </View>
+  );
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
+    <SafeAreaView style={s.container}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+          <View style={{ flex: 1 }}>
+            {items.length === 0 ? (
+              <>
+                {Header}
+                <Text style={{ paddingHorizontal: 12 }}>Nenhum item ainda.</Text>
+              </>
+            ) : (
+              <FlatList
+                data={items}
+                keyExtractor={(it) => it.id}
+                ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
+                contentContainerStyle={{ paddingBottom: 24 }}
+                ListHeaderComponent={Header}
+                keyboardDismissMode="on-drag"         
+                keyboardShouldPersistTaps="handled"     
+                renderItem={({ item }) => (
+                  <TouchableOpacity
+                    style={[
+                      s.row,
+                      theme === "dark" && { backgroundColor: "#1f1f1f", borderColor: "#333" },
+                    ]}
+                    onPress={() =>
+                      router.push({ pathname: "/details", params: { id: String(item.id) } })
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel={`Abrir detalhes de ${item.title}`}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.rowTitle}>{item.title}</Text>
+                      {!!item.description && (
+                        <Text style={{ opacity: 0.8 }}>{item.description}</Text>
+                      )}
+                    </View>
+                    <View style={{ flexDirection: "row", gap: 8 }}>
+                      <TouchableOpacity
+                        style={[
+                          s.btn,
+                          item.favorite && { backgroundColor: "#ffeaa7", borderColor: "#f7d794" },
+                        ]}
+                        onPress={() => toggleFavorite(item.id)}
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          item.favorite ? "Remover dos favoritos" : "Marcar como favorito"
+                        }
+                      >
+                        <Text>{item.favorite ? "★" : "☆"}</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[s.btn, { backgroundColor: "#ffe6e6", borderColor: "#ffcccc" }]}
+                        onLongPress={() => confirmDelete(item.id)}
+                        accessibilityRole="button"
+                        accessibilityLabel="Remover item"
+                        accessibilityHint="Pressione e segure para confirmar exclusão"
+                      >
+                        <Text>🗑️</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </TouchableOpacity>
+                )}
               />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
-
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+            )}
+          </View>
+        </TouchableWithoutFeedback>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+const s = StyleSheet.create({
+  container: { flex: 1, padding: 16, gap: 12 },
+  card: {
+    borderWidth: 1,
+    borderColor: "#ddd",
+    borderRadius: 12,
+    padding: 12,
+    backgroundColor: "#fff",
+    gap: 10,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  title: { fontSize: 18, fontWeight: "600" },
+  input: {
+    borderWidth: 1,
+    borderColor: "#ccc",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: "#fff",
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#eee",
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    padding: 12,
+    gap: 10,
   },
+  rowTitle: { fontSize: 16, fontWeight: "600" },
+  btn: { borderWidth: 1, borderColor: "#ddd", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
 });
